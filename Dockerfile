@@ -1,0 +1,41 @@
+# STAGE 1: Build
+# FROM specifica l'immagine base da cui partire
+# node:18-alpine è una versione leggera di Linux con Node.js 18 preinstallato
+FROM node:18-alpine AS builder
+
+# WORKDIR imposta la directory di lavoro dentro il container
+WORKDIR /app
+
+# Copiamo solo package.json prima, per sfruttare la cache di Docker
+# Se package.json non cambia, Docker riusa il layer delle dipendenze
+COPY package*.json ./
+
+# Installiamo le dipendenze
+RUN npm ci --only=production
+
+# STAGE 2: Production
+# Partiamo da una nuova immagine pulita
+FROM node:18-alpine
+
+# Creiamo un utente non-root per sicurezza
+# (non vogliamo che l'app giri come amministratore)
+RUN addgroup -g 1001 -S nodejs && \
+    adduser -S nodejs -u 1001
+
+WORKDIR /app
+
+# Copiamo le dipendenze dallo stage precedente
+COPY --from=builder /app/node_modules ./node_modules
+
+# Copiamo il codice dell'applicazione
+COPY --chown=nodejs:nodejs server.js ./
+COPY --chown=nodejs:nodejs package*.json ./
+
+# Cambiamo utente
+USER nodejs
+
+# Esponiamo la porta 3000 (documentazione, non apre realmente la porta)
+EXPOSE 3000
+
+# Comando da eseguire quando il container parte
+CMD ["node", "server.js"]

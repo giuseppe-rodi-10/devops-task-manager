@@ -1,0 +1,97 @@
+# Definiamo i "servizi" (container) della nostra applicazione
+services:
+  # Database PostgreSQL
+  postgres:
+    # Immagine ufficiale di PostgreSQL versione 15
+    image: postgres:15-alpine
+    
+    # Nome del container (invece di uno autogenerato)
+    container_name: taskdb
+    
+    # Variabili d'ambiente per configurare PostgreSQL
+    environment:
+      POSTGRES_DB: taskdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    
+    # Volumi: mantengono i dati anche quando il container si ferma
+    # postgres-data è un volume nominato (gestito da Docker)
+    # viene mappato a /var/lib/postgresql/data (dove Postgres salva i dati)
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    
+    # Porte: host:container
+    # Mappiamo la porta 5432 del container sulla 5432 del nostro PC
+    ports:
+      - "5432:5432"
+    
+    # Health check: Docker verifica periodicamente se il servizio è sano
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    
+    # Network: tutti i servizi qui sono nella stessa rete virtuale
+    networks:
+      - task-network
+
+  # Cache Redis
+  redis:
+    image: redis:7-alpine
+    container_name: task-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - task-network
+
+  # La nostra API
+  api:
+    # "build: ." dice a Docker di costruire l'immagine usando il Dockerfile nella directory corrente
+    build: .
+    container_name: task-api
+    
+    # Variabili d'ambiente per l'API
+    # Nota: usiamo i nomi dei servizi (postgres, redis) come hostname
+    # Docker Compose crea automaticamente DNS interno
+    environment:
+      PORT: 3000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: taskdb
+      DB_USER: postgres
+      DB_PASSWORD: password
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    
+    ports:
+      - "3000:3000"
+    
+    # depends_on: l'API parte solo dopo postgres e redis
+    # condition: service_healthy significa "aspetta che siano healthy"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    
+    networks:
+      - task-network
+    
+    # restart: always riavvia il container se crasha
+    restart: unless-stopped
+
+# Definiamo i volumi nominati
+volumes:
+  postgres-data:
+    # driver: local significa che i dati sono salvati sul disco locale
+
+# Definiamo le reti
+networks:
+  task-network:
+    driver: bridge
