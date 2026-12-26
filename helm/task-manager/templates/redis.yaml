@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "task-manager.fullname" . }}-redis
+  labels:
+    app: {{ include "task-manager.fullname" . }}-redis
+    {{- include "task-manager.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ include "task-manager.fullname" . }}-redis
+  template:
+    metadata:
+      labels:
+        app: {{ include "task-manager.fullname" . }}-redis
+    spec:
+      containers:
+        - name: redis
+          image: {{ .Values.redis.image }}
+          ports:
+            - containerPort: 6379
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.redis.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "task-manager.fullname" . }}-redis
+  labels:
+    {{- include "task-manager.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: {{ include "task-manager.fullname" . }}-redis
+  ports:
+    - port: 6379
+      targetPort: 6379

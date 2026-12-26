@@ -1,7 +1,8 @@
 # STAGE 1: Build
 # FROM specifica l'immagine base da cui partire
-# node:18-alpine è una versione leggera di Linux con Node.js 18 preinstallato
-FROM node:18-alpine AS builder
+# node:22-alpine è una versione leggera di Linux con Node.js 22 (LTS "Jod",
+# supportata fino ad aprile 2027) preinstallato
+FROM node:22-alpine AS builder
 
 # WORKDIR imposta la directory di lavoro dentro il container
 WORKDIR /app
@@ -15,7 +16,7 @@ RUN npm ci --only=production
 
 # STAGE 2: Production
 # Partiamo da una nuova immagine pulita
-FROM node:18-alpine
+FROM node:22-alpine
 
 # Creiamo un utente non-root per sicurezza
 # (non vogliamo che l'app giri come amministratore)

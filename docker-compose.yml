@@ -2,17 +2,19 @@
 services:
   # Database PostgreSQL
   postgres:
-    # Immagine ufficiale di PostgreSQL versione 15
-    image: postgres:15-alpine
-    
+    # Immagine ufficiale di PostgreSQL, versione 17 (stabile, non l'ultimissima 19
+    # uscita da pochi giorni: per un ambiente di sviluppo conviene una major matura)
+    image: postgres:17-alpine
+
     # Nome del container (invece di uno autogenerato)
     container_name: taskdb
-    
+
     # Variabili d'ambiente per configurare PostgreSQL
+    # Lette da .env (vedi .env.example) — mai valori hardcoded nel compose file
     environment:
-      POSTGRES_DB: taskdb
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
+      POSTGRES_DB: ${DB_NAME:-taskdb}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Imposta DB_PASSWORD in .env, vedi .env.example}
     
     # Volumi: mantengono i dati anche quando il container si ferma
     # postgres-data è un volume nominato (gestito da Docker)
@@ -38,7 +40,9 @@ services:
 
   # Cache Redis
   redis:
-    image: redis:7-alpine
+    # Redis 8 (maggio 2025+) offre di nuovo AGPLv3 come opzione di licenza
+    # oltre a RSALv2/SSPL — per self-hosting come in questo progetto va bene
+    image: redis:8-alpine
     container_name: task-redis
     ports:
       - "6379:6379"
@@ -60,12 +64,12 @@ services:
     # Nota: usiamo i nomi dei servizi (postgres, redis) come hostname
     # Docker Compose crea automaticamente DNS interno
     environment:
-      PORT: 3000
+      PORT: ${PORT:-3000}
       DB_HOST: postgres
       DB_PORT: 5432
-      DB_NAME: taskdb
-      DB_USER: postgres
-      DB_PASSWORD: password
+      DB_NAME: ${DB_NAME:-taskdb}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:?Imposta DB_PASSWORD in .env, vedi .env.example}
       REDIS_HOST: redis
       REDIS_PORT: 6379
     

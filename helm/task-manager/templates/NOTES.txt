@@ -1,0 +1,10 @@
+Task Manager installato come release "{{ .Release.Name }}".
+
+Per esporre l'API in locale:
+  kubectl port-forward svc/{{ include "task-manager.fullname" . }}-api 3000:80
+
+Poi:
+  curl http://localhost:3000/health
+
+ATTENZIONE: se non hai sovrascritto secrets.dbPassword in fase di install,
+stai usando il valore di esempio CHANGEME. Non usarlo in un cluster reale.

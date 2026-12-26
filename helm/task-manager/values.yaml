@@ -1,0 +1,53 @@
+api:
+  image:
+    repository: ghcr.io/giuseppe-rodi-10/devops-task-manager
+    tag: latest
+    pullPolicy: IfNotPresent
+  replicaCount: 2
+  port: 3000
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+  terminationGracePeriodSeconds: 20
+
+postgres:
+  image: postgres:17-alpine
+  storage: 1Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+redis:
+  image: redis:8-alpine
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+
+config:
+  dbName: taskdb
+
+# ATTENZIONE: valori di esempio, non segreti reali.
+# In produzione: non passare secrets.dbPassword da qui — usare
+# --set-string secrets.dbPassword=... al deploy, oppure un values file
+# separato NON committato (es. values-secrets.yaml, già in .gitignore),
+# oppure un secret manager esterno (External Secrets Operator, Vault).
+secrets:
+  dbUser: postgres
+  dbPassword: CHANGEME

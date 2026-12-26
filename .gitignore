@@ -1,0 +1,7 @@
+node_modules/
+.env
+*.log
+coverage/
+.DS_Store
+k8s/secret.yaml
+helm/task-manager/secrets.yaml

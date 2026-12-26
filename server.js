@@ -93,8 +93,36 @@ async function initDatabase() {
   }
 }
 
-// Avvio del server
-app.listen(PORT, async () => {
-  console.log(`Server in ascolto sulla porta ${PORT}`);
-  await initDatabase();
-});
+// Graceful shutdown: in Kubernetes, ogni rolling update/scale-down manda
+// SIGTERM e aspetta terminationGracePeriodSeconds prima del SIGKILL.
+// Senza questo handler le connessioni a Postgres/Redis vengono chiuse di colpo.
+function shutdown(signal) {
+  return async () => {
+    console.log(`${signal} ricevuto, chiusura in corso...`);
+    server.close(async () => {
+      try {
+        await pool.end();
+        await redisClient.quit();
+      } catch (error) {
+        console.error('Errore durante la chiusura:', error);
+      } finally {
+        process.exit(0);
+      }
+    });
+  };
+}
+
+process.on('SIGTERM', shutdown('SIGTERM'));
+process.on('SIGINT', shutdown('SIGINT'));
+
+let server;
+
+// Avvio del server (solo se eseguito direttamente, non quando importato dai test)
+if (require.main === module) {
+  server = app.listen(PORT, async () => {
+    console.log(`Server in ascolto sulla porta ${PORT}`);
+    await initDatabase();
+  });
+}
+
+module.exports = { app, pool, redisClient, initDatabase };

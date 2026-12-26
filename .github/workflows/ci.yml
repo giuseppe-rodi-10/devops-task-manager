@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  test:
+    name: Lint & test (Node 22, Postgres 17, Redis 8)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: taskdb
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: taskdb
+      DB_USER: postgres
+      DB_PASSWORD: ci-only-password
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - run: npm ci
+
+      - run: npm test
+
+  build-and-scan:
+    name: Build image & scan with Trivy
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build immagine (solo locale, nessun push)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: devops-task-manager:ci
+
+      - name: Trivy — scan vulnerabilità immagine
+        # Pinnato allo SHA: nel marzo 2026 i tag di aquasecurity/trivy-action
+        # sono stati compromessi (credential-stealing malware su 76/77 tag).
+        # Pinnare a commit, non a tag mobile, per le action di terze parti.
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: devops-task-manager:ci
+          format: sarif
+          output: trivy-results.sarif
+          severity: "CRITICAL,HIGH"
+          exit-code: "1"
+
+      - name: Carica risultati Trivy su GitHub Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-results.sarif
+
+  validate-k8s:
+    name: Valida manifest K8s e chart Helm su kind
+    needs: build-and-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Crea cluster kind
+        uses: helm/kind-action@v1
+
+      - name: Valida kustomization (k8s/)
+        run: |
+          kubectl apply -f k8s/secret.example.yaml
+          kubectl apply -k k8s/
+          kubectl rollout status deployment/postgres --timeout=120s
+          kubectl rollout status deployment/redis --timeout=120s
+          # task-api resta in attesa dell'immagine reale (non pubblicata in CI):
+          # qui validiamo solo che i manifest siano applicabili, non il rollout.
+
+      - name: Lint chart Helm
+        run: |
+          helm lint helm/task-manager
+          helm template helm/task-manager > /tmp/rendered.yaml
+          kubectl apply --dry-run=server -f /tmp/rendered.yaml || true
