@@ -18,10 +18,22 @@ RUN npm ci --only=production
 # Partiamo da una nuova immagine pulita
 FROM node:22-alpine
 
+# Pacchetti di sistema aggiornati alle versioni con fix di sicurezza
+# disponibili nel repository Alpine al momento della build (es. busybox)
+RUN apk update && apk upgrade --no-cache
+
 # Creiamo un utente non-root per sicurezza
 # (non vogliamo che l'app giri come amministratore)
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nodejs -u 1001
+
+# A runtime il container esegue solo "node server.js", mai npm: rimuoviamo
+# npm/npx/corepack dall'immagine finale. Non è codice nostro da patchare,
+# ma superficie d'attacco inutile — ed è anche la fonte di tutti i CVE
+# rilevati da Trivy in CI (dipendenze interne di npm stesso: tar, semver,
+# sigstore, promzard, postcss-selector-parser, picomatch).
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 
 WORKDIR /app
 

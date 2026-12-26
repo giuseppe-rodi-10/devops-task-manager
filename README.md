@@ -16,7 +16,7 @@ riga per riga.
 | App | Node.js 22 (LTS "Jod", supportata fino ad aprile 2027), Express 4 | LTS attiva, non l'ultimissima 26 per restare su una base matura |
 | DB | PostgreSQL 17 (alpine) | Major stabile; non la 19 (uscita a novembre 2026, troppo recente per un default) |
 | Cache | Redis 8 (alpine) | Dalla v8 Redis offre di nuovo AGPLv3 come opzione, oltre a RSALv2/SSPL — per self-hosting come qui va bene |
-| Container | Docker multi-stage, utente non-root | Immagine finale senza toolchain di build, nessun processo come root |
+| Container | Docker multi-stage, utente non-root, npm/npx/corepack rimossi dall'immagine finale | Immagine finale senza toolchain di build, nessun processo come root, nessun binario non usato a runtime |
 | Orchestrazione | Manifest K8s "raw" (`k8s/`) + chart Helm equivalente (`helm/task-manager/`) | Due modi comuni di fare la stessa cosa, utile per far vedere entrambi |
 | CI/CD | GitHub Actions (`.github/workflows/ci.yml`) | Test con servizi reali, build immagine, scan Trivy, validazione manifest su cluster kind effimero |
 
@@ -105,6 +105,12 @@ Tre job in sequenza (`.github/workflows/ci.yml`):
    compromesso 76 dei 77 tag di quel repo con malware che rubava credenziali —
    pinnare le action di terze parti a SHA, non a tag mobili, evita questo
    rischio specifico.
+   La prima scansione ha trovato ~30 CVE HIGH: tutti nelle dipendenze interne
+   di `npm` stesso (bundlato in `node:22-alpine` ma mai invocato a runtime,
+   dato che il container esegue solo `node server.js`). Rimossi npm/npx/
+   corepack dall'immagine finale invece di ignorare l'alert — zero CVE
+   CRITICAL/HIGH dopo la correzione (verificato anche in locale con
+   `trivy image`).
 3. **validate-k8s** — cluster [kind](https://kind.sigs.k8s.io/) effimero in
    CI: applica la kustomization in `k8s/`, verifica il rollout di
    Postgres/Redis, esegue `helm lint` e `helm template` sul chart.
